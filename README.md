@@ -83,7 +83,7 @@ Debugging multi-step autonomous AI agents is notoriously difficult:
 Install via pip:
 
 ```bash
-pip install agent-replay
+pip install "git+https://github.com/devsoniclk/agent-replay.git"
 ```
 
 Or install from source with development tools:
