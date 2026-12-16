@@ -221,13 +221,19 @@ class FlightRecording:
                     f"does not match previous digest '{expected_parent}'",
                 )
             computed_digest = step.calculate_digest()
-            if step.digest and step.digest != computed_digest:
+            if not step.digest:
+                return (
+                    False,
+                    i,
+                    f"Step {i} has no digest: it was never sealed or its digest was removed",
+                )
+            if step.digest != computed_digest:
                 return (
                     False,
                     i,
                     f"Step {i} digest tampered: stored '{step.digest}', computed '{computed_digest}'",
                 )
-            expected_parent = step.digest or computed_digest
+            expected_parent = step.digest
 
         stored_merkle = self.merkle_root
         computed_merkle = self.compute_merkle_root()

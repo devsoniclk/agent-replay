@@ -248,6 +248,10 @@ class FlightRecorder:
         """Serialize and persist recording to disk (.flight or .json)."""
         if self.recording.status == ExecutionStatus.RECORDING:
             self.complete()
+        else:
+            # A status set by record_final_response() skips complete(), so
+            # compute the root here or the file is written without one.
+            self.recording.compute_merkle_root()
 
         if filepath is None:
             self.storage_dir.mkdir(parents=True, exist_ok=True)

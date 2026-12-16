@@ -49,3 +49,33 @@ def test_step_unrecognized_type_fallback():
     }
     step = FlightStep.from_dict(data)
     assert step.step_type == StepType.CUSTOM
+
+
+def _sealed_recording():
+    rec = FlightRecording("rec_sealed", "sess", "agent")
+    s0 = FlightStep(0, StepType.THOUGHT, "agent", "assistant", content="t0").seal()
+    s1 = FlightStep(1, StepType.THOUGHT, "agent", "assistant", content="t1", parent_digest=s0.digest).seal()
+    rec.steps = [s0, s1]
+    rec.compute_merkle_root()
+    return rec
+
+
+def test_edited_step_with_removed_digest_is_rejected():
+    rec = _sealed_recording()
+    # Edit the last step, then remove its digest and the stored root so that
+    # neither check has anything to compare against.
+    rec.steps[-1].content = "edited after recording"
+    rec.steps[-1].digest = ""
+    rec.merkle_root = ""
+    is_valid, bad, msg = rec.verify_integrity()
+    assert is_valid is False
+    assert bad == 1
+    assert "no digest" in msg
+
+
+def test_unsealed_step_is_rejected():
+    rec = FlightRecording("rec_unsealed", "sess", "agent")
+    rec.steps = [FlightStep(0, StepType.THOUGHT, "agent", "assistant", content="t0")]
+    is_valid, bad, msg = rec.verify_integrity()
+    assert is_valid is False
+    assert bad == 0
