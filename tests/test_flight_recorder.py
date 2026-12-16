@@ -69,3 +69,20 @@ def test_flight_recorder_exception_handling():
     assert rec.recording.status == ExecutionStatus.FAILED
     assert rec.recording.steps[-1].step_type == StepType.ERROR
     assert "Database connection timeout" in rec.recording.steps[-1].content
+
+
+def test_save_after_final_response_status_writes_merkle_root(tmp_path):
+    rec = FlightRecorder(agent_name="root-test")
+    rec.record_thought("thinking")
+    rec.record_final_response(response="done", status=ExecutionStatus.SUCCESS)
+    path = rec.save(str(tmp_path / "s.flight"))
+
+    loaded = FlightRecorder.load(path)
+    assert loaded.merkle_root
+    assert loaded.merkle_root == loaded.compute_merkle_root()
+
+    # Dropping the last step is then caught by the root check.
+    loaded.steps.pop()
+    is_valid, _, msg = loaded.verify_integrity()
+    assert is_valid is False
+    assert "Merkle root mismatch" in msg
