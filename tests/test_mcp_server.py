@@ -66,3 +66,95 @@ def test_mcp_server_full_dispatch_flow():
         rend = server.render_html(rec_id, html_out)
         assert rend["status"] == "success"
         assert Path(html_out).exists()
+
+
+def _run_lines(monkeypatch, messages):
+    import io
+    import json
+
+    server = AgentReplayMCPServer()
+    out = io.StringIO()
+    text = "".join((m if isinstance(m, str) else json.dumps(m)) + "\n" for m in messages)
+    monkeypatch.setattr("sys.stdin", io.StringIO(text))
+    monkeypatch.setattr("sys.stdout", out)
+    server.run_stdio_jsonrpc()
+    return [json.loads(line) for line in out.getvalue().splitlines()]
+
+
+def test_mcp_handshake_and_tools_list(monkeypatch):
+    responses = _run_lines(
+        monkeypatch,
+        [
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"protocolVersion": "2024-11-05", "capabilities": {}},
+            },
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "ping"},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/list"},
+        ],
+    )
+    # Before this change, initialize got "Method not found" and the
+    # notification got a reply with a null id.
+    assert [r["id"] for r in responses] == [1, 2, 3]
+    assert responses[0]["result"]["protocolVersion"] == "2024-11-05"
+    assert responses[0]["result"]["serverInfo"]["name"] == "agent-replay"
+    assert responses[1]["result"] == {}
+    tools = responses[2]["result"]["tools"]
+    assert len(tools) == 9
+    for tool in tools:
+        assert tool["inputSchema"]["type"] == "object"
+    by_name = {t["name"]: t for t in tools}
+    assert by_name["agentreplay_export_flight"]["inputSchema"]["required"] == [
+        "recording_id",
+        "output_path",
+    ]
+
+
+def test_mcp_tools_call_results_and_errors(monkeypatch):
+    import json
+
+    create, missing_arg, not_found, unknown, parse = _run_lines(
+        monkeypatch,
+        [
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                    "name": "agentreplay_create_recording",
+                    "arguments": {"agent_name": "bot", "session_id": "s-1"},
+                },
+            },
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": "agentreplay_export_flight", "arguments": {}},
+            },
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "agentreplay_verify_determinism",
+                    "arguments": {"recording_id": "nope"},
+                },
+            },
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "nope"}},
+            "{not json",
+        ],
+    )
+    result = create["result"]
+    assert result["isError"] is False
+    assert result["structuredContent"]["session_id"] == "s-1"
+    assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
+    # A missing argument used to come back as an error with a null id.
+    assert missing_arg["id"] == 2
+    assert missing_arg["result"]["isError"] is True
+    assert "recording_id" in missing_arg["result"]["content"][0]["text"]
+    assert not_found["result"]["isError"] is True
+    assert unknown["error"]["code"] == -32602
+    assert parse["error"]["code"] == -32700
