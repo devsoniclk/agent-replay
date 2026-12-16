@@ -86,3 +86,30 @@ def test_save_after_final_response_status_writes_merkle_root(tmp_path):
     is_valid, _, msg = loaded.verify_integrity()
     assert is_valid is False
     assert "Merkle root mismatch" in msg
+
+
+def test_complete_keeps_status_from_final_response():
+    rec = FlightRecorder(agent_name="status-test")
+    rec.record_final_response(response="done", status=ExecutionStatus.SUCCESS)
+    assert rec.complete().status == ExecutionStatus.SUCCESS
+
+
+def test_complete_explicit_status_still_wins():
+    rec = FlightRecorder(agent_name="status-test")
+    rec.record_final_response(response="done", status=ExecutionStatus.SUCCESS)
+    assert rec.complete(ExecutionStatus.FAILED).status == ExecutionStatus.FAILED
+
+
+def test_context_manager_keeps_status_from_final_response(tmp_path):
+    with FlightRecorder(agent_name="ctx", storage_dir=str(tmp_path)) as rec:
+        rec.record_final_response("Done", status=ExecutionStatus.SUCCESS)
+    assert rec.recording.status == ExecutionStatus.SUCCESS
+    assert rec.recording.completed_at is not None
+
+
+def test_save_after_final_response_sets_completed_at(tmp_path):
+    rec = FlightRecorder(agent_name="save-test")
+    rec.record_final_response(response="done", status=ExecutionStatus.SUCCESS)
+    loaded = FlightRecorder.load(rec.save(str(tmp_path / "s.flight")))
+    assert loaded.status == ExecutionStatus.SUCCESS
+    assert loaded.completed_at is not None
