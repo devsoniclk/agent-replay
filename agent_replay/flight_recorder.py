@@ -237,20 +237,28 @@ class FlightRecorder:
             tool_error=message,
         )
 
-    def complete(self, status: ExecutionStatus = ExecutionStatus.COMPLETED) -> FlightRecording:
-        """Conclude the recording session and calculate the cryptographic Merkle root."""
-        self.recording.status = status
+    def complete(self, status: Optional[ExecutionStatus] = None) -> FlightRecording:
+        """Conclude the recording session and calculate the cryptographic Merkle root.
+
+        With no *status*, a final status already set (for example by
+        ``record_final_response(status=...)``) is kept; otherwise the
+        recording is marked COMPLETED.
+        """
+        if status is not None:
+            self.recording.status = status
+        elif self.recording.status in (ExecutionStatus.INITIALIZED, ExecutionStatus.RECORDING):
+            self.recording.status = ExecutionStatus.COMPLETED
         self.recording.completed_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
         self.recording.compute_merkle_root()
         return self.recording
 
     def save(self, filepath: Optional[Union[str, Path]] = None, compress: bool = True) -> str:
         """Serialize and persist recording to disk (.flight or .json)."""
-        if self.recording.status == ExecutionStatus.RECORDING:
+        if self.recording.completed_at is None:
+            # Not completed yet (still recording, or only given a status by
+            # record_final_response()): complete it, keeping that status.
             self.complete()
         else:
-            # A status set by record_final_response() skips complete(), so
-            # compute the root here or the file is written without one.
             self.recording.compute_merkle_root()
 
         if filepath is None:
@@ -297,4 +305,4 @@ class FlightRecorder:
             self.record_error(str(exc_val), exception_type=exc_type.__name__)
             self.complete(status=ExecutionStatus.FAILED)
         else:
-            self.complete(status=ExecutionStatus.COMPLETED)
+            self.complete()
