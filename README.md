@@ -247,10 +247,17 @@ agent-replay mcp
 ```
 
 Available MCP tools:
-- `replay_inspect`: Summary of recording ID, token costs, latency, and tool counts.
-- `replay_step`: Inspect state and tool payloads at specific step indices.
-- `replay_diff`: Analyze divergence between two recordings.
-- `replay_verify`: Cryptographic integrity validation.
+- `agentreplay_create_recording`: Start a new flight recording.
+- `agentreplay_record_step`: Append a step to a recording.
+- `agentreplay_export_flight`: Save a recording to a `.flight` file.
+- `agentreplay_load_flight`: Load a `.flight` file into the time-travel debugger.
+- `agentreplay_time_travel`: Step forward, backward, to a step, to the start or to the end.
+- `agentreplay_fork_counterfactual`: Fork a branch at a past step, optionally with a different tool result.
+- `agentreplay_diff_trajectories`: Compare two recordings.
+- `agentreplay_verify_determinism`: Check the hash chain and replay the recording.
+- `agentreplay_render_html`: Render the HTML dossier.
+
+`tools/list` gives each tool's input schema. A tool that fails returns a result with `isError: true` and the reason, so the assistant can read it.
 
 ---
 
